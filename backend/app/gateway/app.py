@@ -16,16 +16,21 @@ from app.gateway.routers import (
     assistants_compat,
     auth,
     channels,
+    dag,
     feedback,
+    graphrag,
     mcp,
     memory,
     models,
+    pipeline,
+    reviews,
     runs,
     skills,
     suggestions,
     thread_runs,
     threads,
     uploads,
+    user_config,
 )
 from deerflow.config import app_config as deerflow_app_config
 from deerflow.config.app_config import apply_logging_level
@@ -371,6 +376,21 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
 
     # Thread Runs API (LangGraph Platform-compatible runs lifecycle)
     app.include_router(thread_runs.router)
+
+    # User Pipeline Config API
+    app.include_router(user_config.router)
+
+    # Review Points API (human-in-the-loop)
+    app.include_router(reviews.router)
+
+    # DAG Planning and Execution API
+    app.include_router(dag.router)
+
+    # GraphRAG Knowledge Graph API
+    app.include_router(graphrag.router)
+
+    # Pipeline Registry API (extensible processing pipeline)
+    app.include_router(pipeline.router)
 
     # Stateless Runs API (stream/wait without a pre-existing thread)
     app.include_router(runs.router)

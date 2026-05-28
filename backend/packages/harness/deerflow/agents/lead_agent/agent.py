@@ -284,11 +284,21 @@ def _build_middlewares(
     resolved_app_config = app_config or get_app_config()
     middlewares = build_lead_runtime_middlewares(app_config=resolved_app_config, lazy_init=True)
 
+    # Input filter middleware — evaluates user messages against per-user rules (early in chain)
+    from deerflow.agents.middlewares.input_filter_middleware import InputFilterMiddleware
+
+    middlewares.append(InputFilterMiddleware())
+
     # Always inject current date (and optionally memory) as <system-reminder> into the
     # first HumanMessage to keep the system prompt fully static for prefix-cache reuse.
     from deerflow.agents.middlewares.dynamic_context_middleware import DynamicContextMiddleware
 
     middlewares.append(DynamicContextMiddleware(agent_name=agent_name, app_config=resolved_app_config))
+
+    # GraphRAG middleware — injects knowledge graph context and updates graph after agent
+    from deerflow.graphrag.middleware import GraphRAGMiddleware
+
+    middlewares.append(GraphRAGMiddleware())
 
     # Add summarization middleware if enabled
     summarization_middleware = _create_summarization_middleware(app_config=resolved_app_config)
@@ -347,6 +357,11 @@ def _build_middlewares(
     safety_config = resolved_app_config.safety_finish_reason
     if safety_config.enabled:
         middlewares.append(SafetyFinishReasonMiddleware.from_config(safety_config))
+
+    # Output filter middleware — applies per-user output rules before delivery
+    from deerflow.agents.middlewares.output_filter_middleware import OutputFilterMiddleware
+
+    middlewares.append(OutputFilterMiddleware())
 
     # ClarificationMiddleware should always be last
     middlewares.append(ClarificationMiddleware())

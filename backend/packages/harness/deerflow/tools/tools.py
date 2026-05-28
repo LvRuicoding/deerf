@@ -95,10 +95,16 @@ def get_available_tools(
 
         builtin_tools.append(skill_manage_tool)
 
-    # Add subagent tools only if enabled via runtime parameter
+    # Add subagent tools only if enabled via runtime parameter.
+    # The DAG planning tool ships alongside the task tool because both rely on the
+    # subagent execution path; gating them together avoids accidentally exposing
+    # plan_and_execute_dag in environments where subagents are disabled.
     if subagent_enabled:
+        from deerflow.dag.tool import plan_and_execute_dag_tool
+
         builtin_tools.extend(SUBAGENT_TOOLS)
-        logger.info("Including subagent tools (task)")
+        builtin_tools.append(plan_and_execute_dag_tool)
+        logger.info("Including subagent tools (task, plan_and_execute_dag)")
 
     # If no model_name specified, use the first model (default)
     if model_name is None and config.models:
