@@ -32,6 +32,7 @@ import logging
 import re
 import uuid
 from datetime import datetime
+from html import escape
 from typing import TYPE_CHECKING, override
 
 from langchain.agents.middleware import AgentMiddleware
@@ -101,18 +102,51 @@ class DynamicContextMiddleware(AgentMiddleware):
         self._agent_name = agent_name
         self._app_config = app_config
 
-    def _build_full_reminder(self) -> str:
+    def _build_user_preferences_context(self, runtime: Runtime | None) -> str:
+        try:
+            from deerflow.runtime.user_context import resolve_runtime_user_id
+            from deerflow.user_config.service import get_user_config_service
+
+            user_id = resolve_runtime_user_id(runtime)
+            preferences = get_user_config_service().get_config(user_id).preferences
+        except Exception:
+            logger.debug("DynamicContextMiddleware: failed to load user preferences", exc_info=True)
+            return ""
+
+        lines: list[str] = []
+        if preferences.language and preferences.language != "auto":
+            lines.append(f"<preferred_language>{escape(preferences.language)}</preferred_language>")
+
+        verbosity_instructions = {
+            "concise": "Prefer concise answers. Focus on the direct result and omit non-essential background.",
+            "detailed": "Prefer detailed answers. Include relevant context, reasoning, and implementation details when useful.",
+        }
+        verbosity_instruction = verbosity_instructions.get(preferences.verbosity)
+        if verbosity_instruction:
+            lines.append(f"<verbosity>{escape(preferences.verbosity)}</verbosity>")
+            lines.append(f"<verbosity_instruction>{escape(verbosity_instruction)}</verbosity_instruction>")
+
+        if not lines:
+            return ""
+
+        return "\n".join(["<user-preferences>", *lines, "</user-preferences>"])
+
+    def _build_full_reminder(self, runtime: Runtime | None) -> str:
         from deerflow.agents.lead_agent.prompt import _get_memory_context
 
         # Memory injection is gated by injection_enabled; date is always included.
         injection_enabled = self._app_config.memory.injection_enabled if self._app_config else True
         memory_context = _get_memory_context(self._agent_name, app_config=self._app_config) if injection_enabled else ""
+        preferences_context = self._build_user_preferences_context(runtime)
         current_date = datetime.now().strftime("%Y-%m-%d, %A")
 
         lines: list[str] = ["<system-reminder>"]
         if memory_context:
             lines.append(memory_context.strip())
             lines.append("")  # blank line separating memory from date
+        if preferences_context:
+            lines.append(preferences_context)
+            lines.append("")
         lines.append(f"<current_date>{current_date}</current_date>")
         lines.append("</system-reminder>")
 
@@ -153,7 +187,7 @@ class DynamicContextMiddleware(AgentMiddleware):
         )
         return reminder_msg, user_msg
 
-    def _inject(self, state) -> dict | None:
+    def _inject(self, state, runtime: Runtime | None) -> dict | None:
         messages = list(state.get("messages", []))
         if not messages:
             return None
@@ -172,7 +206,7 @@ class DynamicContextMiddleware(AgentMiddleware):
             first_idx = next((i for i, m in enumerate(messages) if _is_user_injection_target(m)), None)
             if first_idx is None:
                 return None
-            full_reminder = self._build_full_reminder()
+            full_reminder = self._build_full_reminder(runtime)
             logger.info(
                 "DynamicContextMiddleware: injecting full reminder (len=%d, has_memory=%s) into first HumanMessage id=%r",
                 len(full_reminder),
@@ -197,8 +231,8 @@ class DynamicContextMiddleware(AgentMiddleware):
 
     @override
     def before_agent(self, state, runtime: Runtime) -> dict | None:
-        return self._inject(state)
+        return self._inject(state, runtime)
 
     @override
     async def abefore_agent(self, state, runtime: Runtime) -> dict | None:
-        return self._inject(state)
+        return self._inject(state, runtime)

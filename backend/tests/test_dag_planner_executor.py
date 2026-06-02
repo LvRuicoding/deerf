@@ -34,7 +34,7 @@ class TestPlanner:
         )
         fake_model = MagicMock()
         fake_model.invoke = MagicMock(return_value=fake_response)
-        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name: fake_model)
+        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name=None, **_kwargs: fake_model)
 
         dag = planner.plan_dag("do thing")
         assert dag.goal == "do thing"
@@ -47,7 +47,7 @@ class TestPlanner:
         fake_response = MagicMock(content=wrapped)
         fake_model = MagicMock()
         fake_model.invoke = MagicMock(return_value=fake_response)
-        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name: fake_model)
+        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name=None, **_kwargs: fake_model)
 
         dag = planner.plan_dag("g")
         assert [n.id for n in dag.nodes] == ["a"]
@@ -58,7 +58,7 @@ class TestPlanner:
         fake_response = MagicMock(content="not json at all")
         fake_model = MagicMock()
         fake_model.invoke = MagicMock(return_value=fake_response)
-        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name: fake_model)
+        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name=None, **_kwargs: fake_model)
 
         with pytest.raises(ValueError, match="Failed to parse"):
             planner.plan_dag("g")
@@ -76,7 +76,7 @@ class TestPlanner:
         )
         fake_model = MagicMock()
         fake_model.invoke = MagicMock(return_value=fake_response)
-        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name: fake_model)
+        monkeypatch.setattr("deerflow.models.create_chat_model", lambda _name=None, **_kwargs: fake_model)
 
         with pytest.raises(ValueError, match="Invalid DAG structure"):
             planner.plan_dag("g")
@@ -228,3 +228,25 @@ class TestPlanAndExecute:
         result = await dag_executor.plan_and_execute("g", on_plan_ready=on_plan_ready)
         assert result.nodes[0].status == TaskStatus.DONE
         assert result.nodes[0].result == "ran a"
+
+    @pytest.mark.asyncio
+    async def test_review_callback_can_modify_plan_before_execution(self, monkeypatch):
+        from deerflow.dag import executor as dag_executor
+
+        planned = TaskDAG(goal="g", nodes=[TaskNode(id="a", description="a")])
+        modified = TaskDAG(goal="g2", nodes=[TaskNode(id="b", description="b")])
+        monkeypatch.setattr(dag_executor, "plan_dag", lambda *_a, **_kw: planned)
+
+        async def fake_dispatch(node, _deps, **_kw):
+            return f"ran {node.id}"
+
+        monkeypatch.setattr(dag_executor, "dispatch_to_subagent", fake_dispatch)
+
+        async def on_plan_ready(_dag):
+            return modified
+
+        result = await dag_executor.plan_and_execute("g", on_plan_ready=on_plan_ready)
+        assert result.goal == "g2"
+        assert [n.id for n in result.nodes] == ["b"]
+        assert result.nodes[0].status == TaskStatus.DONE
+        assert result.nodes[0].result == "ran b"

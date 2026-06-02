@@ -8,6 +8,8 @@ from typing import Any
 from langchain_core.tools import tool
 from langgraph.runtime import Runtime
 
+from deerflow.dag.models import TaskDAG, TaskStatus
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,10 +27,29 @@ def _build_runtime_context(runtime: Runtime | None) -> dict[str, Any]:
     config = getattr(runtime, "config", None) or {}
     metadata = config.get("metadata", {}) if isinstance(config, dict) else {}
 
-    ctx["thread_id"] = (runtime_context.get("thread_id") if isinstance(runtime_context, dict) else None) or config.get("configurable", {}).get("thread_id") if isinstance(config, dict) else None
+    runtime_thread_id = runtime_context.get("thread_id") if isinstance(runtime_context, dict) else None
+    configurable_thread_id = config.get("configurable", {}).get("thread_id") if isinstance(config, dict) else None
+    ctx["thread_id"] = runtime_thread_id or configurable_thread_id
     ctx["parent_model"] = metadata.get("model_name")
     ctx["trace_id"] = metadata.get("trace_id")
+    if isinstance(runtime_context, dict) and runtime_context.get("app_config") is not None:
+        ctx["app_config"] = runtime_context["app_config"]
     return ctx
+
+
+def _apply_review_modifications(original: TaskDAG, modifications: dict[str, Any]) -> TaskDAG:
+    """Validate and apply a review's modified DAG payload."""
+    payload = modifications.get("dag") if isinstance(modifications.get("dag"), dict) else modifications
+    if not isinstance(payload, dict):
+        raise ValueError("DAG modification must be a JSON object.")
+
+    data = original.model_dump(mode="json")
+    if "goal" in payload:
+        data["goal"] = payload["goal"]
+    if "nodes" in payload:
+        data["nodes"] = payload["nodes"]
+
+    return TaskDAG.model_validate(data)
 
 
 @tool("plan_and_execute_dag", parse_docstring=True)
@@ -78,7 +99,7 @@ async def plan_and_execute_dag_tool(
         runtime_config = getattr(runtime, "config", None) or {}
         thread_id = (runtime_config.get("configurable", {}) or {}).get("thread_id", "default") if isinstance(runtime_config, dict) else "default"
 
-        async def _await_plan_approval(dag) -> bool:
+        async def _await_plan_approval(dag: TaskDAG) -> bool | TaskDAG:
             manager = get_review_manager()
             request = await manager.create_review_point(
                 ReviewPointType.DAG_PLAN,
@@ -95,7 +116,17 @@ async def plan_and_execute_dag_tool(
             except Exception:
                 logger.warning("DAG plan review timed out, auto-approving")
                 return True
-            return response.action == ReviewAction.APPROVE
+            if response.action == ReviewAction.APPROVE:
+                return True
+            if response.action in (ReviewAction.REJECT, ReviewAction.SKIP):
+                return False
+            if response.action == ReviewAction.MODIFY:
+                try:
+                    return _apply_review_modifications(dag, response.modifications)
+                except Exception as e:
+                    logger.warning("DAG plan review modification was invalid: %s", e)
+                    return False
+            return False
 
         on_plan_ready = _await_plan_approval
 
@@ -113,5 +144,7 @@ async def plan_and_execute_dag_tool(
         result_text = str(node.result)[:500] if node.result else (node.error or "no result")
         results.append(f"[{status_icon}] {node.id}: {node.description}\n  Result: {result_text}")
 
-    summary = f"DAG Execution Complete — Goal: {dag.goal}\n\n" + "\n\n".join(results)
+    executed_any = any(node.status != TaskStatus.PENDING for node in dag.nodes)
+    title = "DAG Execution Complete" if executed_any else "DAG Execution Not Run"
+    summary = f"{title} — Goal: {dag.goal}\n\n" + "\n\n".join(results)
     return summary

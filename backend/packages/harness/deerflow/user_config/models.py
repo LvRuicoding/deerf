@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -11,7 +13,7 @@ class FilterRule(BaseModel):
     id: str = Field(..., description="Unique rule identifier")
     name: str = Field(..., description="Human-readable rule name")
     description: str = Field(..., description="What this rule checks for")
-    action: str = Field(default="reject", description="Action on match: reject, rewrite, flag")
+    action: Literal["reject", "rewrite", "flag"] = Field(default="reject", description="Action on match: reject, rewrite, flag")
     priority: int = Field(default=0, description="Higher priority rules are evaluated first")
     enabled: bool = Field(default=True)
 
@@ -22,7 +24,7 @@ class OutputRule(BaseModel):
     id: str = Field(..., description="Unique rule identifier")
     name: str = Field(..., description="Human-readable rule name")
     description: str = Field(..., description="What this rule enforces on output")
-    action: str = Field(default="rewrite", description="Action: rewrite, redact, flag, block")
+    action: Literal["rewrite", "redact", "flag", "block"] = Field(default="rewrite", description="Action: rewrite, redact, flag, block")
     priority: int = Field(default=0)
     enabled: bool = Field(default=True)
 
@@ -31,10 +33,10 @@ class UserPreferences(BaseModel):
     """User-level preferences that affect pipeline behavior."""
 
     language: str = Field(default="auto", description="Preferred output language")
-    verbosity: str = Field(default="normal", description="Output verbosity: concise, normal, detailed")
+    verbosity: Literal["concise", "normal", "detailed"] = Field(default="normal", description="Output verbosity: concise, normal, detailed")
     dag_auto_approve: bool = Field(default=False, description="Auto-approve DAG plans without review")
     graphrag_enabled: bool = Field(default=True, description="Whether to update GraphRAG on input")
-    max_concurrent_tasks: int = Field(default=3, description="Max parallel tasks in DAG execution")
+    max_concurrent_tasks: int = Field(default=3, ge=1, le=10, description="Max parallel tasks in DAG execution")
 
 
 class UserPipelineConfig(BaseModel):

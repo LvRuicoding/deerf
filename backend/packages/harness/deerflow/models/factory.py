@@ -123,16 +123,22 @@ def create_chat_model(name: str | None = None, thinking_enabled: bool = False, *
         elif has_thinking_settings and effective_wte.get("thinking", {}).get("type"):
             # Native langchain_anthropic: thinking is a direct constructor parameter
             model_settings_from_config["thinking"] = {"type": "disabled"}
-    if not model_config.supports_reasoning_effort:
-        kwargs.pop("reasoning_effort", None)
-        model_settings_from_config.pop("reasoning_effort", None)
-
-    _enable_stream_usage_by_default(model_config.use, model_settings_from_config)
-
     # For Codex Responses API models: map thinking mode to reasoning_effort
     from deerflow.models.openai_codex_provider import CodexChatModel
 
-    if issubclass(model_class, CodexChatModel):
+    is_codex_model = issubclass(model_class, CodexChatModel)
+
+    if not model_config.supports_reasoning_effort:
+        kwargs.pop("reasoning_effort", None)
+        model_settings_from_config.pop("reasoning_effort", None)
+    elif not is_codex_model:
+        explicit_reasoning_effort = kwargs.pop("reasoning_effort", None)
+        if explicit_reasoning_effort is not None:
+            model_settings_from_config["reasoning_effort"] = explicit_reasoning_effort
+
+    _enable_stream_usage_by_default(model_config.use, model_settings_from_config)
+
+    if is_codex_model:
         # The ChatGPT Codex endpoint currently rejects max_tokens/max_output_tokens.
         model_settings_from_config.pop("max_tokens", None)
 

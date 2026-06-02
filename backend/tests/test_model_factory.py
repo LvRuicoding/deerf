@@ -1034,3 +1034,62 @@ def test_no_duplicate_kwarg_when_reasoning_effort_in_config_and_thinking_disable
 
     # kwargs (runtime) takes precedence: thinking-disabled path sets reasoning_effort=minimal
     assert captured.get("reasoning_effort") == "minimal"
+
+
+def test_reasoning_effort_config_default_survives_runtime_none(monkeypatch):
+    """Lead agent passes reasoning_effort=None when the request does not specify it.
+
+    A model-level default from config.yaml should still be used and must not
+    collide with the runtime None kwarg.
+    """
+    model = ModelConfig(
+        name="gpt-5.5",
+        display_name="GPT-5.5",
+        description=None,
+        use="langchain_openai:ChatOpenAI",
+        model="gpt-5.5",
+        reasoning_effort="xhigh",
+        supports_reasoning_effort=True,
+        supports_vision=True,
+    )
+    cfg = _make_app_config([model])
+
+    captured: dict = {}
+
+    class CapturingModel(FakeChatModel):
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            BaseChatModel.__init__(self, **kwargs)
+
+    _patch_factory(monkeypatch, cfg, model_class=CapturingModel)
+
+    factory_module.create_chat_model(name="gpt-5.5", thinking_enabled=True, reasoning_effort=None)
+
+    assert captured.get("reasoning_effort") == "xhigh"
+
+
+def test_runtime_reasoning_effort_overrides_config_default(monkeypatch):
+    model = ModelConfig(
+        name="gpt-5.5",
+        display_name="GPT-5.5",
+        description=None,
+        use="langchain_openai:ChatOpenAI",
+        model="gpt-5.5",
+        reasoning_effort="xhigh",
+        supports_reasoning_effort=True,
+        supports_vision=True,
+    )
+    cfg = _make_app_config([model])
+
+    captured: dict = {}
+
+    class CapturingModel(FakeChatModel):
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            BaseChatModel.__init__(self, **kwargs)
+
+    _patch_factory(monkeypatch, cfg, model_class=CapturingModel)
+
+    factory_module.create_chat_model(name="gpt-5.5", thinking_enabled=True, reasoning_effort="high")
+
+    assert captured.get("reasoning_effort") == "high"

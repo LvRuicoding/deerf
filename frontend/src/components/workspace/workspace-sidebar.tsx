@@ -5,10 +5,13 @@ import {
   SidebarHeader,
   SidebarContent,
   SidebarFooter,
+  SidebarMenu,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 
+import { DagPlannerButton } from "./dag-planner-button";
+import { PendingReviewsButton } from "./pending-reviews-button";
 import { RecentChatList } from "./recent-chat-list";
 import { WorkspaceHeader } from "./workspace-header";
 import { WorkspaceNavChatList } from "./workspace-nav-chat-list";
@@ -29,6 +32,10 @@ export function WorkspaceSidebar({
           {isSidebarOpen && <RecentChatList />}
         </SidebarContent>
         <SidebarFooter>
+          <SidebarMenu>
+            <DagPlannerButton />
+            <PendingReviewsButton />
+          </SidebarMenu>
           <WorkspaceNavMenu />
         </SidebarFooter>
         <SidebarRail />

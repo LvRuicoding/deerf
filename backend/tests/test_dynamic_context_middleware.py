@@ -13,6 +13,7 @@ from deerflow.agents.middlewares.dynamic_context_middleware import (
     _DYNAMIC_CONTEXT_REMINDER_KEY,
     DynamicContextMiddleware,
 )
+from deerflow.user_config.models import UserPipelineConfig, UserPreferences
 
 _SYSTEM_REMINDER_TAG = "<system-reminder>"
 
@@ -84,6 +85,35 @@ def test_memory_included_when_present():
     assert "User prefers Python." in reminder_content
     assert "<current_date>2026-05-08, Friday</current_date>" in reminder_content
     assert result["messages"][1].content == "Hi"
+
+
+def test_user_preferences_included_when_configured(monkeypatch):
+    mw = _make_middleware()
+    state = {"messages": [HumanMessage(content="Hi", id="msg-1")]}
+    config = UserPipelineConfig(preferences=UserPreferences(language="zh-CN", verbosity="detailed"))
+    fake_service = mock.Mock()
+    fake_service.get_config.return_value = config
+
+    monkeypatch.setattr(
+        "deerflow.user_config.service.get_user_config_service",
+        lambda: fake_service,
+    )
+    monkeypatch.setattr(
+        "deerflow.runtime.user_context.resolve_runtime_user_id",
+        lambda _runtime: "test-user",
+    )
+
+    with (
+        mock.patch("deerflow.agents.lead_agent.prompt._get_memory_context", return_value=""),
+        mock.patch("deerflow.agents.middlewares.dynamic_context_middleware.datetime") as mock_dt,
+    ):
+        mock_dt.now.return_value.strftime.return_value = "2026-05-08, Friday"
+        result = mw.before_agent(state, _fake_runtime())
+
+    reminder_content = result["messages"][0].content
+    assert "<user-preferences>" in reminder_content
+    assert "<preferred_language>zh-CN</preferred_language>" in reminder_content
+    assert "<verbosity>detailed</verbosity>" in reminder_content
 
 
 # ---------------------------------------------------------------------------

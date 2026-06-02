@@ -36,7 +36,7 @@ def mock_llm(monkeypatch):
     fake_model.invoke = MagicMock(side_effect=lambda _msgs: MagicMock(content=response_holder["content"]))
     monkeypatch.setattr(
         "deerflow.models.create_chat_model",
-        lambda _name=None: fake_model,
+        lambda _name=None, **_kwargs: fake_model,
     )
     return response_holder
 
@@ -104,6 +104,18 @@ def test_redact_action_substitutes_response(mock_user_config, mock_llm):
     assert result["messages"][-1].content == "redacted content"
 
 
+def test_flag_action_marks_response_without_rewriting(mock_user_config, mock_llm):
+    mock_user_config.output_filter_rules = [OutputRule(id="r1", name="r1", description="flag", action="flag")]
+    mock_llm["content"] = json.dumps({"action": "flag", "reason": "review later"})
+    middleware = OutputFilterMiddleware()
+    result = middleware.after_agent(_state_with_ai_response("allowed but noteworthy"), runtime=None)
+    assert result is not None
+    msg = result["messages"][-1]
+    assert msg.content == "allowed but noteworthy"
+    assert msg.additional_kwargs["output_filter_flagged"] is True
+    assert msg.additional_kwargs["output_filter_reason"] == "review later"
+
+
 def test_llm_failure_falls_back_to_pass(mock_user_config, monkeypatch):
     mock_user_config.output_filter_rules = [OutputRule(id="r1", name="r1", description="block")]
 
@@ -111,7 +123,7 @@ def test_llm_failure_falls_back_to_pass(mock_user_config, monkeypatch):
     fake_model.invoke = MagicMock(side_effect=RuntimeError("LLM error"))
     monkeypatch.setattr(
         "deerflow.models.create_chat_model",
-        lambda _name=None: fake_model,
+        lambda _name=None, **_kwargs: fake_model,
     )
 
     middleware = OutputFilterMiddleware()

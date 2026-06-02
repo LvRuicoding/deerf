@@ -2,9 +2,11 @@
 
 import {
   BellIcon,
-  InfoIcon,
   BrainIcon,
+  InfoIcon,
+  NetworkIcon,
   PaletteIcon,
+  ShieldCheckIcon,
   SparklesIcon,
   UserIcon,
   WrenchIcon,
@@ -21,8 +23,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { AboutSettingsPage } from "@/components/workspace/settings/about-settings-page";
 import { AccountSettingsPage } from "@/components/workspace/settings/account-settings-page";
 import { AppearanceSettingsPage } from "@/components/workspace/settings/appearance-settings-page";
+import { KnowledgeSettingsPage } from "@/components/workspace/settings/knowledge-settings-page";
 import { MemorySettingsPage } from "@/components/workspace/settings/memory-settings-page";
 import { NotificationSettingsPage } from "@/components/workspace/settings/notification-settings-page";
+import { RulesSettingsPage } from "@/components/workspace/settings/rules-settings-page";
 import { SkillSettingsPage } from "@/components/workspace/settings/skill-settings-page";
 import { ToolSettingsPage } from "@/components/workspace/settings/tool-settings-page";
 import { useI18n } from "@/core/i18n/hooks";
@@ -34,6 +38,8 @@ type SettingsSection =
   | "memory"
   | "tools"
   | "skills"
+  | "rules"
+  | "knowledge"
   | "notification"
   | "about";
 
@@ -79,6 +85,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
       },
       { id: "tools", label: t.settings.sections.tools, icon: WrenchIcon },
       { id: "skills", label: t.settings.sections.skills, icon: SparklesIcon },
+      {
+        id: "rules",
+        label: t.settings.sections.rules,
+        icon: ShieldCheckIcon,
+      },
+      {
+        id: "knowledge",
+        label: t.settings.sections.knowledge,
+        icon: NetworkIcon,
+      },
       { id: "about", label: t.settings.sections.about, icon: InfoIcon },
     ],
     [
@@ -87,6 +103,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
       t.settings.sections.memory,
       t.settings.sections.tools,
       t.settings.sections.skills,
+      t.settings.sections.rules,
+      t.settings.sections.knowledge,
       t.settings.sections.notification,
       t.settings.sections.about,
     ],
@@ -142,6 +160,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   onClose={() => props.onOpenChange?.(false)}
                 />
               )}
+              {activeSection === "rules" && <RulesSettingsPage />}
+              {activeSection === "knowledge" && <KnowledgeSettingsPage />}
               {activeSection === "notification" && <NotificationSettingsPage />}
               {activeSection === "about" && <AboutSettingsPage />}
             </div>

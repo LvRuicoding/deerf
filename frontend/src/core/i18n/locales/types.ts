@@ -283,8 +283,64 @@ export interface Translations {
       memory: string;
       tools: string;
       skills: string;
+      rules: string;
+      knowledge: string;
       notification: string;
       about: string;
+    };
+    rules: {
+      title: string;
+      description: string;
+      preferences: {
+        title: string;
+        graphragEnabled: string;
+        graphragEnabledHint: string;
+        dagAutoApprove: string;
+        dagAutoApproveHint: string;
+        maxConcurrent: string;
+        maxConcurrentHint: string;
+        verbosity: string;
+        verbosityConcise: string;
+        verbosityNormal: string;
+        verbosityDetailed: string;
+      };
+      input: {
+        title: string;
+        description: string;
+        empty: string;
+      };
+      output: {
+        title: string;
+        description: string;
+        empty: string;
+      };
+      addRule: string;
+      editRule: string;
+      ruleName: string;
+      ruleDescription: string;
+      ruleAction: string;
+      rulePriority: string;
+      ruleEnabled: string;
+      actionReject: string;
+      actionRewrite: string;
+      actionFlag: string;
+      actionRedact: string;
+      actionBlock: string;
+      saveRule: string;
+      deleteRule: string;
+      cancelEdit: string;
+    };
+    knowledge: {
+      title: string;
+      description: string;
+      empty: string;
+      entitiesHeader: string;
+      relationsHeader: string;
+      versionLabel: string;
+      refresh: string;
+      clearAll: string;
+      clearConfirm: string;
+      removeEntity: string;
     };
     memory: {
       title: string;
@@ -415,5 +471,44 @@ export interface Translations {
       emptyTitle: string;
       emptyDescription: string;
     };
+  };
+
+  reviews: {
+    title: string;
+    description: string;
+    empty: string;
+    pendingCount: string;
+    approve: string;
+    reject: string;
+    modify: string;
+    cancel: string;
+    editJson: string;
+    invalidJson: string;
+    typeInputFilter: string;
+    typeDagPlan: string;
+    typeDagLayer: string;
+    typeOutputFilter: string;
+    typeGraphragUpdate: string;
+  };
+
+  dag: {
+    panelTitle: string;
+    panelDescription: string;
+    goalPlaceholder: string;
+    contextPlaceholder: string;
+    planButton: string;
+    executeButton: string;
+    planning: string;
+    executing: string;
+    layerLabel: string;
+    nodeAgentType: string;
+    nodeDeps: string;
+    statusPending: string;
+    statusRunning: string;
+    statusDone: string;
+    statusFailed: string;
+    statusSkipped: string;
+    emptyHint: string;
+    openPanel: string;
   };
 }

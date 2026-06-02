@@ -7,6 +7,7 @@ import logging
 
 from langchain_core.messages import HumanMessage
 
+from deerflow.config.app_config import AppConfig
 from deerflow.dag.models import TaskDAG
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,8 @@ def plan_dag(
     goal: str,
     context: str = "",
     model_name: str | None = None,
+    *,
+    app_config: AppConfig | None = None,
 ) -> TaskDAG:
     """Use an LLM to decompose a goal into a task DAG.
 
@@ -64,6 +67,7 @@ def plan_dag(
         goal: The high-level objective to decompose.
         context: Optional context from prior results or user preferences.
         model_name: LLM model to use for planning.
+        app_config: Optional app config to avoid ambient global reads in run contexts.
 
     Returns:
         A validated TaskDAG ready for execution.
@@ -75,7 +79,7 @@ def plan_dag(
 
     prompt = PLANNING_PROMPT.format(goal=goal, context=context or "None")
 
-    model = create_chat_model(model_name)
+    model = create_chat_model(model_name, app_config=app_config, attach_tracing=False)
     response = model.invoke([HumanMessage(content=prompt)])
     content = response.content if isinstance(response.content, str) else str(response.content)
     content = content.strip()

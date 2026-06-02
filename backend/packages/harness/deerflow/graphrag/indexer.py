@@ -49,7 +49,7 @@ def extract_entities_and_relations(
     prompt = EXTRACTION_PROMPT.format(text=text)
 
     try:
-        model = create_chat_model(model_name)
+        model = create_chat_model(model_name, attach_tracing=False)
         response = model.invoke([HumanMessage(content=prompt)])
         content = response.content if isinstance(response.content, str) else str(response.content)
         content = content.strip()

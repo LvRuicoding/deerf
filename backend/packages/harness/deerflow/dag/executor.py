@@ -6,6 +6,7 @@ import asyncio
 import logging
 from typing import Any
 
+from deerflow.config.app_config import AppConfig
 from deerflow.dag.models import TaskDAG, TaskNode
 from deerflow.dag.planner import plan_dag
 from deerflow.dag.scheduler import execute_dag
@@ -93,6 +94,7 @@ async def plan_and_execute(
     *,
     context: str = "",
     model_name: str | None = None,
+    app_config: AppConfig | None = None,
     max_concurrency: int = 3,
     on_progress: Any = None,
     on_plan_ready: Any = None,
@@ -104,26 +106,38 @@ async def plan_and_execute(
         goal: High-level objective.
         context: Optional context for the planner.
         model_name: Model for planning.
+        app_config: Optional app config to use for planning and subagent execution.
         max_concurrency: Max parallel tasks per layer.
         on_progress: Callback after each layer completes.
         on_plan_ready: Async callback invoked with the DAG before execution.
-            If it returns False, execution is aborted.
+            If it returns False, execution is aborted. If it returns a TaskDAG
+            or a DAG-shaped dict, that modified plan is executed instead.
         parent_runtime_context: Optional dict carrying parent runtime fields
             forwarded to each subagent dispatch (see dispatch_to_subagent).
 
     Returns:
         The executed DAG with results.
     """
-    dag = plan_dag(goal, context=context, model_name=model_name)
+    effective_app_config = app_config
+    if effective_app_config is None and parent_runtime_context:
+        maybe_config = parent_runtime_context.get("app_config")
+        if isinstance(maybe_config, AppConfig):
+            effective_app_config = maybe_config
+
+    dag = plan_dag(goal, context=context, model_name=model_name, app_config=effective_app_config)
 
     if on_plan_ready:
         if asyncio.iscoroutinefunction(on_plan_ready):
-            approved = await on_plan_ready(dag)
+            decision = await on_plan_ready(dag)
         else:
-            approved = on_plan_ready(dag)
-        if approved is False:
+            decision = on_plan_ready(dag)
+        if decision is False:
             logger.info("DAG execution aborted by review callback")
             return dag
+        if isinstance(decision, TaskDAG):
+            dag = decision
+        elif isinstance(decision, dict):
+            dag = TaskDAG.model_validate(decision)
 
     async def dispatch(node: TaskNode, dep_ctx: dict[str, Any]) -> str:
         return await dispatch_to_subagent(node, dep_ctx, parent_runtime_context=parent_runtime_context)

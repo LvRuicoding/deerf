@@ -6,7 +6,7 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from deerflow.agents.middlewares.input_filter_middleware import InputFilterMiddleware
 from deerflow.user_config.models import FilterRule, UserPipelineConfig
@@ -39,7 +39,7 @@ def mock_llm(monkeypatch):
     fake_model.invoke = MagicMock(side_effect=lambda _msgs: MagicMock(content=response_holder["content"]))
     monkeypatch.setattr(
         "deerflow.models.create_chat_model",
-        lambda _name=None: fake_model,
+        lambda _name=None, **_kwargs: fake_model,
     )
     return response_holder
 
@@ -83,6 +83,22 @@ def test_rewrite_action_replaces_last_human_message(mock_user_config, mock_llm):
     last = result["messages"][-1]
     assert isinstance(last, HumanMessage)
     assert last.content == "cleaned text"
+    assert last.additional_kwargs["input_filter_evaluated"] is True
+
+
+def test_flag_action_injects_hidden_system_message(mock_user_config, mock_llm):
+    mock_user_config.input_filter_rules = [FilterRule(id="r1", name="r1", description="flag", action="flag")]
+    mock_llm["content"] = json.dumps({"action": "flag", "reason": "needs care"})
+    middleware = InputFilterMiddleware()
+    result = middleware.before_agent(_state("risky text"), runtime=None)
+    assert result is not None
+    flag_msg, user_msg = result["messages"]
+    assert isinstance(flag_msg, SystemMessage)
+    assert flag_msg.additional_kwargs["hide_from_ui"] is True
+    assert "needs care" in flag_msg.content
+    assert isinstance(user_msg, HumanMessage)
+    assert user_msg.content == "risky text"
+    assert user_msg.additional_kwargs["input_filter_evaluated"] is True
 
 
 def test_accept_action_does_nothing(mock_user_config, mock_llm):
@@ -100,10 +116,27 @@ def test_llm_failure_falls_back_to_accept(mock_user_config, monkeypatch):
     fake_model.invoke = MagicMock(side_effect=RuntimeError("LLM error"))
     monkeypatch.setattr(
         "deerflow.models.create_chat_model",
-        lambda _name=None: fake_model,
+        lambda _name=None, **_kwargs: fake_model,
     )
 
     middleware = InputFilterMiddleware()
     result = middleware.before_agent(_state("anything"), runtime=None)
     # Default-allow on failure
     assert result is None
+
+
+def test_wrap_model_call_short_circuits_rejected_input(mock_user_config, mock_llm):
+    mock_user_config.input_filter_rules = [FilterRule(id="r1", name="r1", description="block", action="reject")]
+    mock_llm["content"] = json.dumps({"action": "reject", "reason": "blocked"})
+    middleware = InputFilterMiddleware()
+    request = MagicMock()
+    request.messages = [HumanMessage(content="blocked request", id="m1")]
+    request.runtime = None
+
+    handler = MagicMock()
+    result = middleware.wrap_model_call(request, handler)
+
+    assert isinstance(result, AIMessage)
+    assert result.content == "blocked"
+    assert result.additional_kwargs["input_filter_rejected"] is True
+    handler.assert_not_called()
